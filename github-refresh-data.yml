@@ -1,0 +1,16 @@
+name: Refresh Live Data
+
+on:
+  schedule:
+    - cron: '0 */6 * * *'   # every 6 hours
+  workflow_dispatch:          # manual trigger button in GitHub UI
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping backend to refresh ACLED data
+        run: |
+          curl -s -X POST "${{ secrets.BACKEND_URL }}/api/refresh" \
+            -H "x-refresh-secret: ${{ secrets.REFRESH_SECRET }}" \
+            -w "\nHTTP status: %{http_code}\n"

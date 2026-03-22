@@ -1,0 +1,909 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Post-9/11 Conflict Monitor — Live</title>
+<style>
+:root{
+  --bg:#080b10;--surface:#0f1318;--s2:#161c24;--s3:#1e2530;
+  --border:#252d3a;--b2:#2e3a4a;
+  --text:#dde4ee;--muted:#687585;--dim:#3d4d5c;
+  --red:#e84545;--orange:#e87a2a;--yellow:#e8c22a;
+  --blue:#3a8fff;--teal:#2abfaa;--purple:#8b6ef5;
+  --green:#3abf7a;--pink:#e84598;
+}
+*{box-sizing:border-box;margin:0;padding:0;}
+body{background:var(--bg);color:var(--text);font-family:system-ui,sans-serif;height:100vh;overflow:hidden;display:flex;flex-direction:column;}
+
+/* ── API CONFIG BANNER (shown until configured) ── */
+.api-banner{
+  background:rgba(232,122,42,0.12);border-bottom:1px solid rgba(232,122,42,0.3);
+  padding:8px 16px;font-size:11px;color:var(--orange);display:flex;align-items:center;gap:12px;flex-shrink:0;
+}
+.api-banner.hidden{display:none;}
+.api-input{
+  background:var(--s2);border:1px solid var(--border);border-radius:4px;
+  padding:4px 8px;font-size:11px;color:var(--text);font-family:monospace;width:220px;
+}
+.api-btn{
+  background:var(--orange);color:#000;border:none;border-radius:4px;
+  padding:5px 12px;font-size:11px;font-weight:700;cursor:pointer;font-family:inherit;
+}
+.api-btn:hover{opacity:.85;}
+.api-status{font-size:10px;color:var(--muted);}
+
+/* ── TOP BAR ── */
+.topbar{
+  display:flex;align-items:center;background:var(--surface);
+  border-bottom:1px solid var(--border);flex-shrink:0;height:50px;overflow:hidden;
+}
+.logo{
+  padding:0 16px;font-weight:800;font-size:11px;letter-spacing:.1em;
+  text-transform:uppercase;white-space:nowrap;border-right:1px solid var(--border);
+  height:100%;display:flex;align-items:center;gap:7px;flex-shrink:0;
+}
+.ldot{width:7px;height:7px;background:var(--red);border-radius:50%;animation:blink 1.4s infinite;}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.2}}
+.ldot.loading{background:var(--yellow);}
+.ldot.error{background:var(--orange);animation:none;}
+.twrap{flex:1;overflow:hidden;padding:0 12px;font-size:10px;font-family:monospace;color:var(--muted);}
+.tscroll{white-space:nowrap;animation:scroll 80s linear infinite;}
+@keyframes scroll{from{transform:translateX(100%)}to{transform:translateX(-100%)}}
+.hstats{display:flex;border-left:1px solid var(--border);flex-shrink:0;}
+.hs{padding:0 12px;text-align:center;border-right:1px solid var(--border);height:50px;display:flex;flex-direction:column;justify-content:center;min-width:88px;}
+.hsv{font-size:14px;font-weight:700;font-family:monospace;}
+.hsl{font-size:8px;color:var(--muted);letter-spacing:.09em;text-transform:uppercase;margin-top:1px;}
+.refresh-btn{
+  padding:0 14px;height:50px;border:none;background:transparent;
+  color:var(--muted);font-size:11px;cursor:pointer;border-left:1px solid var(--border);
+  display:flex;align-items:center;gap:5px;white-space:nowrap;font-family:inherit;transition:color .15s;
+}
+.refresh-btn:hover{color:var(--text);}
+.spin{animation:spin 1s linear infinite;display:inline-block;}
+@keyframes spin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
+
+/* ── BODY ── */
+.body{display:flex;flex:1;overflow:hidden;}
+.map-area{flex:1;position:relative;overflow:hidden;background:#04080e;}
+#mc{display:block;cursor:crosshair;}
+.mleg{position:absolute;bottom:12px;left:12px;background:rgba(10,14,20,.93);border:1px solid var(--border);border-radius:5px;padding:8px 10px;font-size:10px;max-height:55vh;overflow-y:auto;}
+.mleg-t{font-size:8px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;margin-bottom:5px;}
+.lrow{display:flex;align-items:center;gap:5px;margin-bottom:2px;}
+.ldotc{width:8px;height:8px;border-radius:50%;flex-shrink:0;}
+.mzoom{position:absolute;top:12px;right:12px;display:flex;flex-direction:column;gap:3px;}
+.zb{width:26px;height:26px;background:var(--surface);border:1px solid var(--border);border-radius:4px;color:var(--text);font-size:15px;cursor:pointer;display:flex;align-items:center;justify-content:center;}
+.zb:hover{background:var(--s2);}
+.tt{position:absolute;pointer-events:none;background:var(--surface);border:1px solid var(--b2);border-radius:6px;padding:9px 11px;max-width:280px;opacity:0;transition:opacity .12s;z-index:10;line-height:1.5;font-size:11px;}
+.tt-t{font-weight:700;font-size:12px;margin-bottom:2px;}
+.tt-m{font-size:9px;color:var(--muted);margin-bottom:4px;display:flex;gap:7px;flex-wrap:wrap;align-items:center;}
+.tt-badge{display:inline-block;padding:1px 6px;border-radius:9px;font-size:8px;font-weight:700;}
+.tt-grid{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-top:5px;}
+.tt-cell{background:var(--s3);border-radius:4px;padding:4px 7px;}
+.tt-cl{font-size:8px;color:var(--muted);text-transform:uppercase;margin-bottom:1px;}
+.tt-cv{font-size:13px;font-weight:700;font-family:monospace;}
+.tt-src{font-size:8px;color:var(--dim);margin-top:4px;}
+
+/* ── PANEL ── */
+.panel{width:320px;flex-shrink:0;background:var(--surface);border-left:1px solid var(--border);display:flex;flex-direction:column;overflow:hidden;}
+.ptabs{display:flex;border-bottom:1px solid var(--border);flex-shrink:0;}
+.ptab{flex:1;padding:9px 0;font-size:9px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;cursor:pointer;border:none;background:transparent;color:var(--muted);border-bottom:2px solid transparent;font-family:inherit;transition:all .12s;}
+.ptab.on{color:var(--text);border-bottom-color:var(--blue);}
+.tpane{display:none;flex:1;overflow-y:auto;flex-direction:column;}
+.tpane.on{display:flex;}
+::-webkit-scrollbar{width:3px;}::-webkit-scrollbar-track{background:var(--surface);}::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px;}
+
+/* CONTROLS */
+.cs{padding:9px 11px;border-bottom:1px solid var(--border);flex-shrink:0;}
+.cl{font-size:8px;color:var(--muted);letter-spacing:.1em;text-transform:uppercase;margin-bottom:5px;}
+.stabs{display:flex;background:var(--s2);border-radius:5px;padding:3px;gap:2px;}
+.stab{flex:1;padding:5px 3px;border:none;border-radius:3px;cursor:pointer;font-size:9px;font-weight:700;background:transparent;color:var(--muted);font-family:inherit;transition:all .12s;}
+.stab.w{background:var(--blue);color:#000;}.stab.m{background:var(--orange);color:#000;}.stab.b{background:var(--purple);color:#fff;}
+.region-grid{display:grid;grid-template-columns:1fr 1fr;gap:4px;}
+.region-btn{
+  padding:4px 6px;border:1px solid var(--border);background:transparent;
+  color:var(--muted);border-radius:4px;font-size:9px;cursor:pointer;
+  font-weight:600;font-family:inherit;transition:all .12s;text-align:left;
+}
+.region-btn.on{color:var(--text);border-color:var(--blue);background:var(--s2);}
+.vrow{display:flex;gap:3px;margin-top:6px;}
+.vb{flex:1;padding:4px;border:1px solid var(--border);background:transparent;color:var(--muted);border-radius:3px;font-size:9px;cursor:pointer;font-weight:600;font-family:inherit;transition:all .12s;}
+.vb.on{background:var(--s2);color:var(--text);border-color:var(--blue);}
+.rrow{display:flex;justify-content:space-between;font-size:8px;color:var(--muted);margin-bottom:2px;}
+input[type=range]{width:100%;accent-color:var(--blue);cursor:pointer;}
+
+/* FEED */
+.fw{padding:8px 10px;flex:1;}
+.ecard{background:var(--s2);border:1px solid var(--border);border-radius:5px;padding:7px 8px;margin-bottom:5px;cursor:pointer;transition:border-color .12s;animation:fi .25s ease;}
+@keyframes fi{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:none}}
+.ecard:hover,.ecard.sel{border-color:var(--blue);}
+.ehead{display:flex;justify-content:space-between;gap:3px;margin-bottom:1px;}
+.econflict{font-size:8px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;}
+.edate{font-size:8px;color:var(--muted);}
+.eloc{font-size:8px;color:var(--muted);margin-bottom:2px;}
+.ecause{display:inline-flex;align-items:center;gap:3px;font-size:8px;padding:1px 5px;border-radius:9px;margin-bottom:3px;font-weight:700;}
+.edesc{font-size:9px;line-height:1.4;margin-bottom:3px;}
+.ecas{display:flex;gap:8px;font-size:9px;}
+
+/* TOTALS */
+.sblock{padding:10px 11px;border-bottom:1px solid var(--border);}
+.sgrid{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-top:6px;}
+.sc{background:var(--s2);border-radius:5px;padding:7px 9px;border:1px solid var(--border);}
+.scv{font-size:14px;font-weight:700;font-family:monospace;}
+.scl{font-size:8px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;margin-top:1px;}
+.scs{font-size:8px;color:var(--dim);margin-top:2px;line-height:1.3;}
+
+/* COUNTRY TABLE */
+.ctable{width:100%;border-collapse:collapse;font-size:9px;}
+.ctable th{font-size:8px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;padding:3px 6px;text-align:left;border-bottom:1px solid var(--border);position:sticky;top:0;background:var(--surface);}
+.ctable td{padding:4px 6px;border-bottom:1px solid rgba(37,45,58,.4);vertical-align:middle;}
+.ctable tr:hover td{background:var(--s2);}
+.ctable tr.sel td{background:var(--s2);border-left:2px solid var(--blue);}
+.cbar-wrap{width:80px;background:var(--s3);border-radius:2px;height:4px;overflow:hidden;}
+.cbar-fill{height:100%;border-radius:2px;background:var(--red);}
+
+/* CAUSES */
+.crow{display:flex;align-items:center;gap:6px;margin-bottom:4px;}
+.clabel{font-size:9px;width:130px;flex-shrink:0;}
+.ctrack{flex:1;height:4px;background:var(--s3);border-radius:2px;overflow:hidden;}
+.cfill{height:100%;border-radius:2px;}
+.cpct{font-size:9px;font-family:monospace;min-width:34px;text-align:right;color:var(--muted);}
+
+/* LOADING OVERLAY */
+.loading-overlay{
+  position:absolute;top:0;left:0;right:0;bottom:0;
+  background:rgba(8,11,16,.85);display:flex;flex-direction:column;
+  align-items:center;justify-content:center;z-index:50;transition:opacity .4s;
+}
+.loading-overlay.hidden{opacity:0;pointer-events:none;}
+.loading-text{font-size:13px;color:var(--muted);margin-top:12px;font-family:monospace;}
+.loading-sub{font-size:10px;color:var(--dim);margin-top:4px;font-family:monospace;}
+.spinner{width:36px;height:36px;border:2px solid var(--border);border-top-color:var(--blue);border-radius:50%;animation:spin 0.8s linear infinite;}
+</style>
+</head>
+<body>
+
+<!-- API CONFIG BANNER -->
+<div class="api-banner" id="apiBanner">
+  <span>⚙ Connect to your backend:</span>
+  <input class="api-input" id="apiUrl" placeholder="http://localhost:3001" value="">
+  <button class="api-btn" onclick="connectApi()">Connect</button>
+  <span class="api-status" id="apiStatus">Enter your backend URL to load live data</span>
+  <button style="margin-left:auto;background:transparent;border:none;color:var(--muted);cursor:pointer;font-size:14px;" onclick="useDemoMode()">Use demo data →</button>
+</div>
+
+<!-- TOP BAR -->
+<div class="topbar">
+  <div class="logo">
+    <div class="ldot" id="statusDot"></div>
+    CONFLICT MONITOR — LIVE
+  </div>
+  <div class="twrap"><div class="tscroll" id="ticker">Loading data...</div></div>
+  <div class="hstats">
+    <div class="hs"><div class="hsv" style="color:var(--red)" id="h-d">—</div><div class="hsl">Fatalities</div></div>
+    <div class="hs"><div class="hsv" style="color:var(--orange)" id="h-e">—</div><div class="hsl">Events</div></div>
+    <div class="hs"><div class="hsv" style="color:var(--yellow)" id="h-c">—</div><div class="hsl">Countries</div></div>
+    <div class="hs"><div class="hsv" style="color:var(--blue)" id="h-u">—</div><div class="hsl">Updated</div></div>
+  </div>
+  <button class="refresh-btn" onclick="manualRefresh()" id="refreshBtn">
+    <span id="refreshIcon">↻</span> Refresh
+  </button>
+</div>
+
+<div class="body">
+  <!-- MAP -->
+  <div class="map-area" id="ma">
+    <canvas id="mc"></canvas>
+
+    <!-- Loading overlay -->
+    <div class="loading-overlay" id="loadingOverlay">
+      <div class="spinner"></div>
+      <div class="loading-text" id="loadingText">Initialising...</div>
+      <div class="loading-sub" id="loadingSub">Connect your backend or use demo mode</div>
+    </div>
+
+    <div class="tt" id="tt"></div>
+    <div class="mleg">
+      <div class="mleg-t">Regions active</div>
+      <div id="leg-regions"></div>
+      <div style="margin-top:6px;border-top:1px solid var(--border);padding-top:5px;">
+        <div class="mleg-t">Cause</div>
+        <div class="lrow"><div class="ldotc" style="background:var(--red)"></div><span style="font-size:8px">Airstrike</span></div>
+        <div class="lrow"><div class="ldotc" style="background:var(--purple)"></div><span style="font-size:8px">Drone Strike</span></div>
+        <div class="lrow"><div class="ldotc" style="background:var(--orange)"></div><span style="font-size:8px">IED / Bomb</span></div>
+        <div class="lrow"><div class="ldotc" style="background:var(--blue)"></div><span style="font-size:8px">Ground Combat</span></div>
+        <div class="lrow"><div class="ldotc" style="background:var(--yellow)"></div><span style="font-size:8px">Artillery</span></div>
+      </div>
+    </div>
+    <div class="mzoom">
+      <button class="zb" onclick="zm(1.3)">+</button>
+      <button class="zb" onclick="zm(.77)">−</button>
+      <button class="zb" style="font-size:10px" onclick="rv()">⌂</button>
+    </div>
+  </div>
+
+  <!-- PANEL -->
+  <div class="panel">
+    <div class="ptabs">
+      <button class="ptab on" onclick="st('t-map',this)">Map</button>
+      <button class="ptab" onclick="st('t-countries',this)">Countries</button>
+      <button class="ptab" onclick="st('t-causes',this)">Causes</button>
+    </div>
+
+    <!-- ══ MAP TAB ══ -->
+    <div class="tpane on" id="t-map">
+      <div class="cs">
+        <div class="cl">Regions</div>
+        <div class="region-grid" id="regionGrid"></div>
+      </div>
+      <div class="cs">
+        <div class="cl">Visualization</div>
+        <div class="vrow">
+          <button class="vb on" id="vb-m" onclick="sv('markers')">Incidents</button>
+          <button class="vb" id="vb-h" onclick="sv('heat')">Heatmap</button>
+          <button class="vb" id="vb-b" onclick="sv('both')">Both</button>
+          <button class="vb" id="vb-t" onclick="sv('totals')">Totals</button>
+        </div>
+      </div>
+      <div class="cs">
+        <div class="cl">Min. Fatalities per event</div>
+        <div class="rrow"><span>0</span><span id="fat-val">1+</span></div>
+        <input type="range" min="0" max="4" value="0" id="fatSlider" oninput="onFat(this.value)">
+      </div>
+      <div class="cs">
+        <div class="cl">Timeline (Sep 2001 → present)</div>
+        <div class="rrow"><span>Sep 2001</span><span id="tlc">Now</span></div>
+        <input type="range" min="0" max="100" value="100" id="tl" oninput="otl(this.value)">
+      </div>
+      <div class="fw" style="overflow-y:auto">
+        <div class="cl" style="margin-bottom:5px">Recent Incidents <span id="feed-count" style="color:var(--dim)"></span></div>
+        <div id="feed"></div>
+      </div>
+    </div>
+
+    <!-- ══ COUNTRIES TAB ══ -->
+    <div class="tpane" id="t-countries" style="overflow-y:auto">
+      <div class="cs">
+        <input type="text" id="countrySearch" placeholder="Search country..."
+          style="width:100%;background:var(--s2);border:1px solid var(--border);border-radius:4px;padding:5px 8px;font-size:11px;color:var(--text);font-family:inherit;"
+          oninput="filterCountryTable(this.value)">
+      </div>
+      <div style="overflow-x:auto;flex:1;">
+        <table class="ctable" id="ctable">
+          <thead>
+            <tr>
+              <th onclick="sortTable('country')" style="cursor:pointer">Country ↕</th>
+              <th onclick="sortTable('totalFatalities')" style="cursor:pointer">Deaths ↕</th>
+              <th>Bar</th>
+              <th onclick="sortTable('totalEvents')" style="cursor:pointer">Events ↕</th>
+              <th>Top Cause</th>
+            </tr>
+          </thead>
+          <tbody id="ctbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- ══ CAUSES TAB ══ -->
+    <div class="tpane" id="t-causes" style="overflow-y:auto">
+      <div class="sblock">
+        <div class="cl">Fatalities by Cause — All Active Countries</div>
+        <div id="causesChart" style="margin-top:8px"></div>
+        <div style="font-size:8px;color:var(--dim);margin-top:6px;line-height:1.35">Live from ACLED sub_event_type classification. Updates every 6 hours.</div>
+      </div>
+      <div class="sblock" style="border-bottom:none">
+        <div class="cl">ACLED Event Type Legend</div>
+        <div style="font-size:9px;color:var(--muted);line-height:1.6;margin-top:5px">
+          <b style="color:var(--text)">Battles</b> — armed clashes between organised groups<br>
+          <b style="color:var(--text)">Explosions/Remote violence</b> — airstrikes, drones, shelling, IEDs<br>
+          <b style="color:var(--text)">Violence against civilians</b> — direct targeting of non-combatants<br>
+          <b style="color:var(--text)">Protests/Riots</b> — demonstrations, mob violence<br>
+          <b style="color:var(--text)">Strategic developments</b> — non-violent: HQ establishment, looting
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ════════════════════════════════════════════
+// CONFIG
+// ════════════════════════════════════════════
+const FALLBACK_API = ''; // set this to your deployed backend URL
+let API_BASE = localStorage.getItem('conflict_api_url') || FALLBACK_API;
+
+const REGION_COLORS = {
+  'Middle East':            '#e84545',
+  'South Asia':             '#e8c22a',
+  'Eastern Europe':         '#3a8fff',
+  'Northern Africa':        '#e87a2a',
+  'Eastern Africa':         '#2abfaa',
+  'Western Africa':         '#8b6ef5',
+  'Central America':        '#e84598',
+  'South America':          '#3abf7a',
+  'Southeast Asia':         '#ff9f43',
+  'East Asia':              '#54a0ff',
+  'Caucasus and Central Asia': '#a29bfe',
+};
+
+const CAUSE_COLORS = {
+  'Airstrike':           '#e84545',
+  'Drone Strike':        '#8b6ef5',
+  'Artillery':           '#e8c22a',
+  'IED':                 '#e87a2a',
+  'Car Bomb':            '#e87a2a',
+  'Suicide Bomb':        '#e87a2a',
+  'Ground Combat':       '#3a8fff',
+  'Battles':             '#3a8fff',
+  'Violence against civilians': '#e84598',
+  'Sniper':              '#e84598',
+  'Landmine':            '#3abf7a',
+  'Chemical Weapon':     '#8b6ef5',
+  'Unknown':             '#3d4d5c',
+};
+
+const FAT_THRESHOLDS = [0, 1, 5, 10, 50];
+const FAT_LABELS = ['All','1+','5+','10+','50+'];
+
+// ════════════════════════════════════════════
+// STATE
+// ════════════════════════════════════════════
+let allEvents = [];       // from /api/recent or /api/events
+let summaryData = [];     // from /api/summary — per-country totals
+let activeRegions = new Set(Object.keys(REGION_COLORS));
+let viz = 'markers';
+let tlv = 100;
+let fatMin = 0;
+let sortKey = 'totalFatalities';
+let sortDir = -1;
+let scale = 1, offX = 0, offY = 0, isDrag = false, dragS = null, hovered = null;
+let isLoading = false;
+
+// ════════════════════════════════════════════
+// MAP CANVAS
+// ════════════════════════════════════════════
+const canvas = document.getElementById('mc');
+const ctx = canvas.getContext('2d');
+const ma = document.getElementById('ma');
+const LON_MIN = -20, LON_MAX = 80, LAT_MIN = -5, LAT_MAX = 50;
+
+function lx(lon){ return ((lon-LON_MIN)/(LON_MAX-LON_MIN))*canvas.width*scale+offX; }
+function ly(lat){ return ((LAT_MAX-lat)/(LAT_MAX-LAT_MIN))*canvas.height*scale+offY; }
+function resize(){ canvas.width=ma.clientWidth; canvas.height=ma.clientHeight; drawMap(); }
+
+// Simplified country outlines
+const SHAPES = {
+  Afghanistan:[[61,29.4],[61.5,35.3],[63.1,35.9],[65.0,37.2],[67.8,37.5],[69.3,37.1],[70.9,38.5],[72.6,37.0],[74.9,37.2],[73.0,36.7],[71.0,36.0],[69.5,34.7],[69.2,33.1],[68.6,31.8],[66.4,30.4],[64.9,29.5],[61,29.4]],
+  Pakistan:[[61,29.4],[64.9,29.5],[67.3,31.2],[68.6,31.8],[69.5,34.7],[71.0,36.0],[73.7,36.9],[74.9,37.2],[76.7,35.5],[77.0,33.0],[74.0,30.6],[72.7,28.5],[70.2,27.9],[68.2,26.7],[67.1,25.4],[60.9,22.0],[60.5,23.5],[61,29.4]],
+  Iraq:[[38.8,33.4],[40.0,31.0],[42.8,30.0],[46.5,29.1],[47.7,32.5],[46.1,32.3],[45.0,33.5],[45.6,34.6],[46.1,37.3],[44.7,37.7],[44.1,37.3],[42.6,37.4],[41.1,37.1],[40.4,36.8],[38.8,36.8],[38.8,33.4]],
+  Syria:[[35.7,33.0],[36.4,32.5],[38.8,33.4],[38.8,36.8],[40.4,36.8],[41.1,37.1],[42.4,37.2],[40.0,35.6],[38.2,35.4],[36.6,35.0],[36.2,35.7],[35.9,37.0],[36.9,37.8],[36.6,38.2],[35.7,37.1],[35.5,35.9],[35.7,33.0]],
+  Iran:[[44.1,37.3],[44.7,37.7],[46.8,38.5],[48.6,37.7],[50.0,37.4],[53.0,37.3],[55.5,37.0],[57.0,38.3],[58.5,38.0],[60.0,37.5],[61.0,36.6],[61.5,35.3],[61.0,31.4],[60.9,29.4],[60.0,29.0],[58.0,28.5],[57.0,27.0],[55.5,26.0],[55.0,25.0],[54.0,24.5],[51.6,24.6],[52.6,25.0],[55.0,27.0],[58.5,29.5],[61.0,31.4],[63.1,35.9],[61.5,35.3],[61,29.4]],
+  Saudi_Arabia:[[36.9,21.5],[39.1,22.0],[43.0,19.0],[47.0,18.0],[48.0,18.5],[51.0,19.5],[55.7,22.0],[55.5,23.5],[54.0,24.0],[52.0,22.7],[51.6,24.6],[55.0,27.0],[52.0,27.5],[46.5,29.1],[42.8,30.0],[40.0,31.0],[37.6,30.0],[36.9,25.0],[36.9,21.5]],
+  Yemen:[[43.0,16.0],[45.5,14.5],[47.5,14.0],[49.0,14.3],[51.2,15.5],[53.0,16.5],[54.5,17.5],[51.8,17.3],[51.0,18.0],[50.0,18.5],[49.0,19.0],[44.5,17.5],[43.5,17.0],[43.0,16.0]],
+  Lebanon:[[35.1,33.1],[35.7,33.0],[36.6,33.5],[36.6,34.2],[36.0,34.7],[35.6,34.8],[35.3,34.4],[35.1,34.1],[35.1,33.1]],
+  Israel_Palestine:[[34.3,29.5],[35.0,29.5],[35.0,31.0],[35.5,31.8],[36.4,32.5],[35.7,33.0],[35.1,33.1],[34.5,32.0],[34.3,31.3],[34.3,29.5]],
+  Turkey:[[26.0,39.5],[30.0,41.5],[34.0,42.0],[38.0,37.5],[40.4,36.8],[41.1,37.1],[44.7,37.7],[43.5,37.2],[42.6,37.4],[38.8,36.8],[38.2,35.4],[36.6,35.0],[36.2,35.7],[35.8,36.3],[35.9,37.0],[36.6,37.4],[35.7,37.1],[35.5,35.9],[34.5,36.0],[32.0,36.8],[29.0,37.5],[26.5,38.5],[26.0,39.5]],
+  Jordan:[[35.0,29.5],[37.6,30.0],[38.9,31.9],[38.3,33.1],[37.0,32.5],[36.4,32.5],[35.5,31.8],[35.0,31.0],[35.0,29.5]],
+  Libya:[[9.5,24.0],[9.5,30.0],[11.5,33.2],[13.0,33.3],[15.0,37.0],[20.0,37.0],[25.0,35.0],[25.0,30.0],[25.0,24.0],[9.5,24.0]],
+  Sudan:[[23.5,22.0],[37.0,22.0],[37.0,15.0],[36.0,12.0],[34.0,11.0],[32.0,12.0],[30.0,10.0],[27.0,10.0],[24.0,10.0],[23.5,10.0],[23.5,22.0]],
+  Somalia:[[40.0,12.0],[51.0,12.0],[51.0,8.0],[49.0,2.0],[42.0,-1.7],[40.0,2.0],[40.0,4.0],[40.0,12.0]],
+  Ethiopia:[[33.0,15.0],[40.0,15.0],[42.0,12.0],[44.0,11.0],[43.0,8.0],[40.0,4.5],[36.0,4.0],[34.0,8.0],[33.0,12.0],[33.0,15.0]],
+  Nigeria:[[2.7,4.0],[5.0,4.0],[8.0,4.0],[14.5,4.0],[14.5,12.0],[13.0,13.5],[11.0,13.5],[10.0,13.0],[7.0,13.5],[4.0,13.0],[3.0,11.0],[2.7,6.5],[2.7,4.0]],
+  Mali:[[4.0,25.0],[-5.0,25.0],[-5.0,20.0],[-2.0,15.0],[1.0,15.0],[4.0,18.0],[4.0,25.0]],
+  Ukraine:[[22.0,48.0],[24.0,50.0],[27.0,51.5],[32.0,52.0],[36.0,52.0],[40.0,48.0],[38.0,46.0],[35.0,45.0],[33.0,44.5],[31.0,45.5],[28.0,46.0],[24.5,46.0],[22.0,47.0],[22.0,48.0]],
+  Myanmar:[[92.0,28.0],[97.0,28.0],[98.0,25.0],[99.0,22.0],[101.0,20.0],[100.5,16.0],[99.0,13.0],[98.0,10.0],[96.0,16.0],[94.0,19.0],[92.5,22.0],[92.0,28.0]],
+  Colombia:[[-76.0,2.0],[-76.0,9.0],[-73.0,12.0],[-71.0,12.0],[-70.0,7.0],[-67.0,6.0],[-67.0,2.0],[-70.0,-1.0],[-75.0,0.0],[-76.0,2.0]],
+  Mexico:[[-117.0,22.0],[-97.0,26.0],[-90.0,18.0],[-87.0,16.0],[-92.0,14.5],[-94.0,15.5],[-96.0,19.0],[-97.0,23.0],[-104.0,19.0],[-110.0,23.0],[-117.0,22.0]],
+  Haiti:[[-74.5,18.0],[-71.8,18.0],[-71.8,20.0],[-74.5,20.0],[-74.5,18.0]],
+  DRC:[[12.2,-5.0],[18.0,-5.0],[27.0,-2.0],[30.5,2.0],[30.5,5.0],[27.5,5.0],[24.0,2.0],[18.0,4.0],[15.0,4.0],[12.5,2.0],[12.2,-5.0]],
+};
+
+function drawPoly(pts,fill,stroke,lw){
+  if(!pts||pts.length<2)return;
+  ctx.beginPath();ctx.moveTo(lx(pts[0][0]),ly(pts[0][1]));
+  for(let i=1;i<pts.length;i++)ctx.lineTo(lx(pts[i][0]),ly(pts[i][1]));
+  ctx.closePath();
+  if(fill){ctx.fillStyle=fill;ctx.fill();}
+  if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=lw||0.5;ctx.stroke();}
+}
+
+function regionColor(r){return REGION_COLORS[r]||'#687585';}
+function causeColor(c){return CAUSE_COLORS[c]||'#687585';}
+
+function drawGrid(){
+  ctx.strokeStyle='rgba(255,255,255,0.02)';ctx.lineWidth=0.5;
+  for(let lon=-20;lon<=80;lon+=10){ctx.beginPath();ctx.moveTo(lx(lon),0);ctx.lineTo(lx(lon),canvas.height);ctx.stroke();}
+  for(let lat=-5;lat<=50;lat+=10){ctx.beginPath();ctx.moveTo(0,ly(lat));ctx.lineTo(canvas.width,ly(lat));ctx.stroke();}
+}
+
+function drawMap(){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  drawGrid();
+  // Base map
+  Object.values(SHAPES).forEach(pts=>drawPoly(pts,'#10192a','rgba(55,85,110,0.3)',0.5));
+
+  const evs = filteredEvents();
+
+  if(viz==='totals'){
+    drawTotals();
+  } else {
+    if(viz==='heat'||viz==='both') drawHeat(evs);
+    if(viz==='markers'||viz==='both') drawMarkers(evs);
+  }
+  drawLabels();
+}
+
+function drawHeat(evs){
+  evs.forEach(ev=>{
+    if(!ev.lat||!ev.lng) return;
+    const x=lx(ev.lng),y=ly(ev.lat);
+    const intensity=Math.min(1,(ev.fatalities||1)/500);
+    const r=Math.max(12,Math.min(55,(ev.fatalities||1)/100*scale*20+12));
+    const g=ctx.createRadialGradient(x,y,0,x,y,r);
+    g.addColorStop(0,`rgba(232,69,69,${0.5*intensity})`);
+    g.addColorStop(0.5,`rgba(200,50,50,${0.2*intensity})`);
+    g.addColorStop(1,'rgba(232,69,69,0)');
+    ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fillStyle=g;ctx.fill();
+  });
+}
+
+function drawMarkers(evs){
+  evs.forEach(ev=>{
+    if(!ev.lat||!ev.lng) return;
+    const x=lx(ev.lng),y=ly(ev.lat);
+    const fat=ev.fatalities||0;
+    const r=Math.max(3,Math.min(18,fat/200+3));
+    const col=causeColor(ev.cause||ev.eventType);
+    ctx.beginPath();ctx.arc(x,y,r+2,0,Math.PI*2);ctx.fillStyle=col+'20';ctx.fill();
+    ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);
+    ctx.fillStyle=col+'bb';ctx.strokeStyle=col;ctx.lineWidth=0.8;ctx.fill();ctx.stroke();
+  });
+}
+
+function drawTotals(){
+  // Draw circles sized by total fatalities per country
+  summaryData.forEach(s=>{
+    if(!s.lat||!s.lng) return;
+    if(!activeRegions.has(s.region)) return;
+    const x=lx(s.lng),y=ly(s.lat);
+    const r=Math.max(5,Math.min(35,Math.sqrt(s.totalFatalities/200)));
+    const col=regionColor(s.region);
+    ctx.beginPath();ctx.arc(x,y,r+3,0,Math.PI*2);ctx.fillStyle=col+'15';ctx.fill();
+    ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);
+    ctx.fillStyle=col+'99';ctx.strokeStyle=col;ctx.lineWidth=1;ctx.fill();ctx.stroke();
+    // Label if large enough
+    if(r>10){
+      ctx.font='bold 8px system-ui';ctx.textAlign='center';ctx.fillStyle='rgba(255,255,255,0.7)';
+      ctx.fillText(s.country.split(' ')[0],x,y+2);
+    }
+  });
+}
+
+function drawLabels(){
+  const labels={
+    Iraq:[43.5,33.0],Syria:[38.5,35.0],Yemen:[48.0,15.8],Lebanon:[35.9,33.8],
+    Palestine:[34.5,31.45],Afghanistan:[65.5,33.6],Pakistan:[69.3,29.8],
+    Ukraine:[32.0,49.0],Nigeria:[8.0,9.0],Sudan:[30.0,15.0],
+  };
+  ctx.textAlign='center';ctx.font='bold 8px system-ui';
+  Object.entries(labels).forEach(([name,[lon,lat]])=>{
+    ctx.fillStyle='rgba(255,255,255,0.18)';
+    ctx.fillText(name.toUpperCase(),lx(lon),ly(lat));
+  });
+}
+
+// ════════════════════════════════════════════
+// DATA FETCH
+// ════════════════════════════════════════════
+async function fetchFromApi(path) {
+  const res = await fetch(API_BASE + path);
+  if(!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
+
+async function loadAllData() {
+  if(!API_BASE) return;
+  setLoading(true, 'Fetching summary data...', 'Contacting ' + API_BASE);
+  try {
+    const [summary, recent] = await Promise.all([
+      fetchFromApi('/api/summary'),
+      fetchFromApi('/api/recent?limit=200')
+    ]);
+
+    summaryData = summary.countries || [];
+    allEvents = Array.isArray(recent) ? recent : (recent.data || []);
+
+    updateTopBar(summary);
+    renderAll();
+    buildRegionGrid();
+    buildCountryTable();
+    buildCausesChart();
+    updateTicker(summary);
+    setLoading(false);
+    setStatus('live');
+    document.getElementById('apiBanner').classList.add('hidden');
+    localStorage.setItem('conflict_api_url', API_BASE);
+  } catch(err) {
+    setLoading(false);
+    setStatus('error');
+    document.getElementById('apiStatus').textContent = '✗ ' + err.message;
+    console.error('[API]', err);
+  }
+}
+
+// ════════════════════════════════════════════
+// DEMO MODE — static data for testing
+// ════════════════════════════════════════════
+function useDemoMode() {
+  document.getElementById('apiBanner').classList.add('hidden');
+  setLoading(true,'Loading demo data...','Using built-in dataset');
+
+  // Build demo summary from static knowledge
+  summaryData = [
+    {country:'Palestine',region:'Middle East',lat:31.35,lng:34.31,totalFatalities:72063,civilianFatalities:45000,totalEvents:8420,latestDate:'2025-03-01',topCause:'Airstrike',byCause:{'Airstrike':45000,'Artillery':15000,'Ground Combat':8000,'Unknown':4063}},
+    {country:'Syria',region:'Middle East',lat:34.80,lng:38.99,totalFatalities:656493,civilianFatalities:231108,totalEvents:74500,latestDate:'2025-03-10',topCause:'Airstrike',byCause:{'Airstrike':220000,'Ground Combat':180000,'Artillery':130000,'IED':80000,'Chemical Weapon':2000}},
+    {country:'Iraq',region:'Middle East',lat:33.22,lng:43.68,totalFatalities:210000,civilianFatalities:165000,totalEvents:62000,latestDate:'2025-02-20',topCause:'Car Bomb',byCause:{'Car Bomb':80000,'Ground Combat':55000,'Airstrike':40000,'IED':25000,'Sniper':10000}},
+    {country:'Yemen',region:'Middle East',lat:15.55,lng:48.52,totalFatalities:150000,civilianFatalities:25000,totalEvents:31000,latestDate:'2025-03-08',topCause:'Airstrike',byCause:{'Airstrike':78000,'Ground Combat':40000,'Artillery':20000,'Drone Strike':12000}},
+    {country:'Afghanistan',region:'South Asia',lat:33.93,lng:67.71,totalFatalities:176000,civilianFatalities:71344,totalEvents:54000,latestDate:'2024-08-01',topCause:'IED',byCause:{'IED':67000,'Suicide Bomb':38500,'Airstrike':28000,'Ground Combat':24500,'Unknown':18000}},
+    {country:'Pakistan',region:'South Asia',lat:30.37,lng:69.34,totalFatalities:83000,civilianFatalities:20000,totalEvents:28000,latestDate:'2025-02-15',topCause:'IED',byCause:{'IED':28000,'Suicide Bomb':22000,'Ground Combat':18000,'Drone Strike':4500,'Unknown':10500}},
+    {country:'Lebanon',region:'Middle East',lat:33.85,lng:35.86,totalFatalities:4800,civilianFatalities:3800,totalEvents:3200,latestDate:'2025-01-20',topCause:'Airstrike',byCause:{'Airstrike':3900,'Artillery':600,'Ground Combat':300}},
+    {country:'Ukraine',region:'Eastern Europe',lat:48.38,lng:31.16,totalFatalities:67000,civilianFatalities:11000,totalEvents:45000,latestDate:'2025-03-15',topCause:'Artillery',byCause:{'Artillery':28000,'Airstrike':18000,'Ground Combat':15000,'Drone Strike':6000}},
+    {country:'Sudan',region:'Northern Africa',lat:12.86,lng:30.21,totalFatalities:61000,civilianFatalities:28000,totalEvents:18000,latestDate:'2025-03-10',topCause:'Ground Combat',byCause:{'Ground Combat':32000,'Airstrike':15000,'Violence against civilians':14000}},
+    {country:'Somalia',region:'Eastern Africa',lat:5.15,lng:46.20,totalFatalities:24000,civilianFatalities:8000,totalEvents:12000,latestDate:'2025-02-28',topCause:'Ground Combat',byCause:{'Ground Combat':12000,'IED':7000,'Airstrike':5000}},
+    {country:'Nigeria',region:'Western Africa',lat:9.08,lng:8.68,totalFatalities:35000,civilianFatalities:14000,totalEvents:22000,latestDate:'2025-03-05',topCause:'Ground Combat',byCause:{'Ground Combat':18000,'Violence against civilians':12000,'IED':5000}},
+    {country:'Myanmar',region:'Southeast Asia',lat:21.91,lng:95.96,totalFatalities:43000,civilianFatalities:18000,totalEvents:31000,latestDate:'2025-03-12',topCause:'Airstrike',byCause:{'Airstrike':20000,'Ground Combat':15000,'Artillery':8000}},
+    {country:'Libya',region:'Northern Africa',lat:26.34,lng:17.23,totalFatalities:18000,civilianFatalities:7000,totalEvents:8000,latestDate:'2024-12-01',topCause:'Ground Combat',byCause:{'Ground Combat':9000,'Airstrike':5000,'IED':4000}},
+    {country:'Mali',region:'Western Africa',lat:17.57,lng:-3.99,totalFatalities:9500,civilianFatalities:4200,totalEvents:5400,latestDate:'2025-02-10',topCause:'Ground Combat',byCause:{'Ground Combat':5500,'Violence against civilians':3000,'IED':1000}},
+    {country:'Ethiopia',region:'Eastern Africa',lat:9.14,lng:40.49,totalFatalities:38000,civilianFatalities:15000,totalEvents:14000,latestDate:'2025-01-15',topCause:'Ground Combat',byCause:{'Ground Combat':22000,'Violence against civilians':12000,'Artillery':4000}},
+    {country:'Haiti',region:'Central America',lat:18.97,lng:-72.29,totalFatalities:5800,civilianFatalities:4500,totalEvents:7200,latestDate:'2025-03-01',topCause:'Violence against civilians',byCause:{'Violence against civilians':4500,'Ground Combat':1300}},
+    {country:'Colombia',region:'South America',lat:4.57,lng:-74.29,totalFatalities:12000,civilianFatalities:5500,totalEvents:9800,latestDate:'2025-02-25',topCause:'Ground Combat',byCause:{'Ground Combat':7000,'Violence against civilians':4000,'IED':1000}},
+    {country:'Mexico',region:'North America',lat:23.63,lng:-102.55,totalFatalities:28000,civilianFatalities:19000,totalEvents:21000,latestDate:'2025-03-14',topCause:'Ground Combat',byCause:{'Ground Combat':14000,'Violence against civilians':12000,'Unknown':2000}},
+  ];
+
+  // Build demo events
+  allEvents = [];
+  summaryData.forEach(s=>{
+    for(let i=0;i<8;i++){
+      const causes = Object.keys(s.byCause);
+      const cause = causes[i%causes.length];
+      const fat = Math.floor(Math.random()*200)+1;
+      const yr = 2001 + Math.floor(Math.random()*24);
+      const mo = String(Math.floor(Math.random()*12)+1).padStart(2,'0');
+      const dy = String(Math.floor(Math.random()*28)+1).padStart(2,'0');
+      allEvents.push({
+        id:`demo_${s.country}_${i}`,source:'ACLED(demo)',
+        country:s.country,region:s.region,
+        date:`${yr}-${mo}-${dy}`,year:yr,
+        lat:s.lat+(Math.random()-.5)*3,
+        lng:s.lng+(Math.random()-.5)*3,
+        location:s.country,fatalities:fat,
+        cause,eventType:'Battles',
+        notes:`Demo event — ${cause} in ${s.country}`,
+      });
+    }
+  });
+
+  const globalStats = {
+    totalFatalities: summaryData.reduce((s,c)=>s+c.totalFatalities,0),
+    totalEvents: summaryData.reduce((s,c)=>s+c.totalEvents,0),
+    countries: summaryData.length,
+  };
+
+  updateTopBar({globalStats,lastUpdated:new Date().toISOString()});
+  renderAll();
+  buildRegionGrid();
+  buildCountryTable();
+  buildCausesChart();
+  updateTicker({globalStats,lastUpdated:new Date().toISOString()});
+  setLoading(false);
+  setStatus('live');
+  document.getElementById('apiStatus').textContent = '✓ Demo mode active';
+}
+
+// ════════════════════════════════════════════
+// FILTER + RENDER
+// ════════════════════════════════════════════
+function filteredEvents(){
+  const startMs = new Date(2001,8,11).getTime();
+  const endMs = new Date(2026,2,22).getTime();
+  const cutoff = new Date(startMs+(endMs-startMs)*(tlv/100));
+  const threshold = FAT_THRESHOLDS[fatMin];
+  return allEvents.filter(e=>{
+    if(!activeRegions.has(e.region)) return false;
+    if(new Date(e.date) > cutoff) return false;
+    if((e.fatalities||0) < threshold) return false;
+    return true;
+  });
+}
+
+function renderAll(){
+  const evs = filteredEvents();
+  const totalFat = evs.reduce((s,e)=>s+(e.fatalities||0),0);
+  document.getElementById('h-d').textContent = totalFat.toLocaleString();
+  document.getElementById('h-e').textContent = evs.length.toLocaleString();
+  renderFeed(evs);
+  drawMap();
+}
+
+function renderFeed(evs){
+  const sorted = [...evs].sort((a,b)=>b.date.localeCompare(a.date)).slice(0,20);
+  const col = (ev) => regionColor(ev.region);
+  const cc = (ev) => causeColor(ev.cause||ev.eventType);
+  document.getElementById('feed-count').textContent = `(${evs.length} total)`;
+  document.getElementById('feed').innerHTML = sorted.map(ev=>`
+<div class="ecard" id="ev-${ev.id}" onclick="selEv('${ev.id}')">
+<div class="ehead"><span class="econflict" style="color:${col(ev)}">${ev.country}</span><span class="edate">${ev.date?.substring(0,10)}</span></div>
+<div class="eloc">${ev.location||ev.admin1||ev.country}</div>
+<span class="ecause" style="background:${cc(ev)}18;color:${cc(ev)};border:1px solid ${cc(ev)}33">${ev.cause||ev.eventType||'Unknown'}</span>
+<div class="ecas">
+  <span><b style="color:var(--red)">${(ev.fatalities||0).toLocaleString()}</b> <span style="color:var(--muted)">deaths</span></span>
+</div>
+</div>`).join('');
+}
+
+function selEv(id){
+  const ev = allEvents.find(e=>e.id===id||e.id==id);
+  if(!ev) return;
+  document.querySelectorAll('.ecard').forEach(e=>e.classList.remove('sel'));
+  const el = document.getElementById('ev-'+id);
+  if(el){el.classList.add('sel');el.scrollIntoView({behavior:'smooth',block:'nearest'});}
+  // Fly to on map
+  if(ev.lat&&ev.lng){
+    const cx=canvas.width/2, cy=canvas.height/2;
+    const tx=lx(ev.lng), ty=ly(ev.lat);
+    offX += cx-tx; offY += cy-ty;
+    drawMap();
+  }
+}
+
+// ════════════════════════════════════════════
+// REGION GRID
+// ════════════════════════════════════════════
+function buildRegionGrid(){
+  const regions = [...new Set(summaryData.map(s=>s.region))].sort();
+  const grid = document.getElementById('regionGrid');
+  const leg = document.getElementById('leg-regions');
+  grid.innerHTML=''; leg.innerHTML='';
+  regions.forEach(r=>{
+    const col = regionColor(r);
+    const b = document.createElement('button');
+    b.className='region-btn on'; b.textContent=r.replace(' Africa','').replace(' Asia','A.').replace('Central America','Lat.Am').replace('South America','S.Am').replace('North America','N.Am').replace('Eastern Europe','E.EU');
+    b.title=r;
+    b.onclick=()=>{
+      activeRegions.has(r)?activeRegions.delete(r):activeRegions.add(r);
+      b.classList.toggle('on');renderAll();buildCountryTable();buildCausesChart();
+    };
+    grid.appendChild(b);
+    const lr=document.createElement('div');lr.className='lrow';
+    lr.innerHTML=`<div class="ldotc" style="background:${col}"></div><span style="font-size:8px">${r}</span>`;
+    leg.appendChild(lr);
+  });
+}
+
+// ════════════════════════════════════════════
+// COUNTRY TABLE
+// ════════════════════════════════════════════
+let countryFilter = '';
+
+function buildCountryTable(){
+  const maxFat = Math.max(...summaryData.map(s=>s.totalFatalities),1);
+  let data = summaryData
+    .filter(s=>activeRegions.has(s.region))
+    .filter(s=>!countryFilter||s.country.toLowerCase().includes(countryFilter.toLowerCase()))
+    .sort((a,b)=>sortDir*(a[sortKey]>b[sortKey]?1:a[sortKey]<b[sortKey]?-1:0));
+
+  document.getElementById('ctbody').innerHTML = data.map(s=>`
+<tr onclick="flyToCountry(${s.lat},${s.lng})" style="cursor:pointer">
+  <td style="font-weight:600;font-size:9px;color:${regionColor(s.region)}">${s.country}</td>
+  <td style="font-family:monospace;font-size:10px;color:var(--red)">${s.totalFatalities.toLocaleString()}</td>
+  <td><div class="cbar-wrap"><div class="cbar-fill" style="width:${(s.totalFatalities/maxFat*100).toFixed(1)}%;background:${regionColor(s.region)}"></div></div></td>
+  <td style="font-family:monospace;font-size:9px;color:var(--muted)">${s.totalEvents.toLocaleString()}</td>
+  <td style="font-size:8px;color:${causeColor(s.topCause)}">${s.topCause||'—'}</td>
+</tr>`).join('');
+}
+
+function sortTable(key){
+  if(sortKey===key) sortDir*=-1; else {sortKey=key;sortDir=-1;}
+  buildCountryTable();
+}
+function filterCountryTable(q){countryFilter=q;buildCountryTable();}
+function flyToCountry(lat,lng){
+  if(!lat||!lng)return;
+  const cx=canvas.width/2,cy=canvas.height/2;
+  offX=cx-lx(lng)+offX; offY=cy-ly(lat)+offY;
+  scale=Math.max(scale,2);
+  const nx=lx(lng),ny=ly(lat);
+  offX=cx-nx; offY=cy-ny;
+  drawMap();
+}
+
+// ════════════════════════════════════════════
+// CAUSES CHART
+// ════════════════════════════════════════════
+function buildCausesChart(){
+  const totals = {};
+  summaryData.filter(s=>activeRegions.has(s.region)).forEach(s=>{
+    Object.entries(s.byCause||{}).forEach(([cause,fat])=>{
+      totals[cause]=(totals[cause]||0)+fat;
+    });
+  });
+  const sorted = Object.entries(totals).sort((a,b)=>b[1]-a[1]).slice(0,12);
+  const max = sorted[0]?.[1]||1;
+  document.getElementById('causesChart').innerHTML = sorted.map(([cause,fat])=>`
+<div class="crow">
+  <div class="clabel">${cause}</div>
+  <div class="ctrack"><div class="cfill" style="width:${(fat/max*100).toFixed(1)}%;background:${causeColor(cause)}"></div></div>
+  <div class="cpct">${fat>=1000?(fat/1000).toFixed(0)+'K':fat}</div>
+</div>`).join('');
+}
+
+// ════════════════════════════════════════════
+// TOOLTIP
+// ════════════════════════════════════════════
+canvas.addEventListener('mousemove',e=>{
+  const r=canvas.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top;
+  if(isDrag){offX=dragS.ox+(mx-dragS.x);offY=dragS.oy+(my-dragS.y);drawMap();return;}
+  // Find nearest event or summary dot
+  let found=null,minD=Infinity;
+  if(viz==='totals'){
+    summaryData.forEach(s=>{
+      if(!activeRegions.has(s.region)||!s.lat||!s.lng) return;
+      const ix=lx(s.lng),iy=ly(s.lat);
+      const dist=Math.sqrt((mx-ix)**2+(my-iy)**2);
+      if(dist<25&&dist<minD){minD=dist;found={type:'summary',...s};}
+    });
+  } else {
+    filteredEvents().forEach(ev=>{
+      if(!ev.lat||!ev.lng) return;
+      const ix=lx(ev.lng),iy=ly(ev.lat);
+      const dist=Math.sqrt((mx-ix)**2+(my-iy)**2);
+      if(dist<18&&dist<minD){minD=dist;found={type:'event',...ev};}
+    });
+  }
+  if(found!==hovered){
+    hovered=found;canvas.style.cursor=found?'pointer':'crosshair';
+    showTT(found,e.clientX,e.clientY);drawMap();
+    if(found&&found.lat&&found.lng){
+      const x=lx(found.lng),y=ly(found.lat);
+      ctx.beginPath();ctx.arc(x,y,14,0,Math.PI*2);
+      ctx.strokeStyle='rgba(255,255,255,0.4)';ctx.lineWidth=1.2;ctx.stroke();
+    }
+  } else if(found) moveTT(e.clientX,e.clientY);
+});
+canvas.addEventListener('mousedown',e=>{const r=canvas.getBoundingClientRect();isDrag=true;dragS={x:e.clientX-r.left,y:e.clientY-r.top,ox:offX,oy:offY};});
+canvas.addEventListener('mouseup',e=>{isDrag=false;});
+canvas.addEventListener('mouseleave',()=>{isDrag=false;document.getElementById('tt').style.opacity='0';});
+canvas.addEventListener('wheel',e=>{
+  e.preventDefault();
+  const f=e.deltaY>0?.87:1.15,r=canvas.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top;
+  offX=mx-(mx-offX)*f;offY=my-(my-offY)*f;scale*=f;drawMap();
+},{passive:false});
+
+function showTT(item,cx,cy){
+  const tt=document.getElementById('tt');
+  if(!item){tt.style.opacity='0';return;}
+  const col=regionColor(item.region)||'#687585';
+  if(item.type==='summary'){
+    const topCauses=Object.entries(item.byCause||{}).sort((a,b)=>b[1]-a[1]).slice(0,3);
+    tt.innerHTML=`<div class="tt-t">${item.country}</div>
+<div class="tt-m"><span style="color:${col}">${item.region}</span></div>
+<div class="tt-grid">
+<div class="tt-cell"><div class="tt-cl">Total Deaths</div><div class="tt-cv" style="color:var(--red)">${item.totalFatalities.toLocaleString()}</div></div>
+<div class="tt-cell"><div class="tt-cl">Civilian</div><div class="tt-cv" style="color:var(--orange)">${(item.civilianFatalities||0).toLocaleString()}</div></div>
+<div class="tt-cell"><div class="tt-cl">Events</div><div class="tt-cv">${item.totalEvents.toLocaleString()}</div></div>
+<div class="tt-cell"><div class="tt-cl">Top Cause</div><div class="tt-cv" style="font-size:10px;color:${causeColor(item.topCause)}">${item.topCause}</div></div>
+</div>
+<div style="font-size:8px;color:var(--dim);margin-top:5px">Updated: ${item.latestDate||'—'} | Source: ACLED</div>`;
+  } else {
+    const cc=causeColor(item.cause||item.eventType);
+    tt.innerHTML=`<div class="tt-t">${item.country} — ${item.location||item.admin1||''}</div>
+<div class="tt-m"><span>${item.date?.substring(0,10)||''}</span><span class="tt-badge" style="background:${cc}22;color:${cc};border:1px solid ${cc}44">${item.cause||item.eventType||'Unknown'}</span></div>
+<div style="font-size:9px;line-height:1.4;margin:4px 0;color:var(--text)">${(item.notes||'').substring(0,120)}${(item.notes||'').length>120?'…':''}</div>
+<div class="tt-grid">
+<div class="tt-cell"><div class="tt-cl">Fatalities</div><div class="tt-cv" style="color:var(--red)">${(item.fatalities||0).toLocaleString()}</div></div>
+<div class="tt-cell"><div class="tt-cl">Region</div><div class="tt-cv" style="font-size:10px;color:${col}">${item.region||'—'}</div></div>
+</div>
+<div class="tt-src">Source: ${item.source||'ACLED'}</div>`;
+  }
+  moveTT(cx,cy);tt.style.opacity='1';
+}
+function moveTT(cx,cy){
+  const tt=document.getElementById('tt'),r=ma.getBoundingClientRect();
+  let x=cx-r.left+14,y=cy-r.top-10;
+  if(x+290>ma.clientWidth)x=cx-r.left-300;
+  if(y+230>ma.clientHeight)y=cy-r.top-240;
+  tt.style.left=x+'px';tt.style.top=y+'px';
+}
+
+// ════════════════════════════════════════════
+// UI HELPERS
+// ════════════════════════════════════════════
+function zm(f){const cx=canvas.width/2,cy=canvas.height/2;offX=cx-(cx-offX)*f;offY=cy-(cy-offY)*f;scale*=f;drawMap();}
+function rv(){scale=1;offX=0;offY=0;drawMap();}
+function st(id,btn){document.querySelectorAll('.tpane').forEach(p=>p.classList.remove('on'));document.querySelectorAll('.ptab').forEach(b=>b.classList.remove('on'));document.getElementById(id).classList.add('on');btn.classList.add('on');}
+function sv(m){viz=m;['m','h','b','t'].forEach((v,i)=>document.getElementById('vb-'+v).classList.toggle('on',['markers','heat','both','totals'][i]===m));renderAll();}
+function otl(v){
+  tlv=v;
+  const s=new Date(2001,8,11).getTime(),e=new Date(2026,2,22).getTime();
+  const d=new Date(s+(e-s)*(v/100));
+  document.getElementById('tlc').textContent=d.toLocaleDateString('en',{month:'short',year:'numeric'});
+  renderAll();
+}
+function onFat(v){fatMin=parseInt(v);document.getElementById('fat-val').textContent=FAT_LABELS[v];renderAll();}
+function setLoading(on,text,sub){
+  const ov=document.getElementById('loadingOverlay');
+  ov.classList.toggle('hidden',!on);
+  if(text)document.getElementById('loadingText').textContent=text;
+  if(sub)document.getElementById('loadingSub').textContent=sub;
+}
+function setStatus(st){
+  const d=document.getElementById('statusDot');
+  d.className='ldot'+(st==='loading'?' loading':st==='error'?' error':'');
+}
+function updateTopBar(data){
+  const g=data.globalStats||{};
+  document.getElementById('h-d').textContent=(g.totalFatalities||0).toLocaleString();
+  document.getElementById('h-e').textContent=(g.totalEvents||0).toLocaleString();
+  document.getElementById('h-c').textContent=(g.countries||0).toLocaleString();
+  if(data.lastUpdated){
+    const d=new Date(data.lastUpdated);
+    document.getElementById('h-u').textContent=d.toLocaleDateString('en',{month:'short',day:'numeric'});
+  }
+}
+function updateTicker(data){
+  const g=data.globalStats||{};
+  const items=[
+    `LIVE — ${(g.totalFatalities||0).toLocaleString()} total fatalities across ${g.countries||0} countries since Sep 11, 2001`,
+    `Source: ACLED (Armed Conflict Location & Event Data) — updated every 6 hours`,
+    `${(g.totalEvents||0).toLocaleString()} conflict events recorded post-9/11`,
+    'Brown Univ. Costs of War: 940K+ direct deaths — 4.5–4.7M total including indirect',
+    'Gaza MoH Feb 2026: 72,063 killed — Lancet survey: 75,200 — Max Planck: 100K–126K',
+    'Syria SOHR Mar 2025: 656,493 total killed — OHCHR civilians: 306,887',
+    'Pakistan: 413 CIA drone strikes 2004–2018 — TTP insurgency 83,000+ total (SATP)',
+    'Data methodology: ACLED body-count + supplementary survey estimates where available',
+  ];
+  document.getElementById('ticker').textContent=items.join('    ◆    ');
+}
+
+// ════════════════════════════════════════════
+// API CONNECT
+// ════════════════════════════════════════════
+function connectApi(){
+  const url=document.getElementById('apiUrl').value.trim().replace(/\/$/,'');
+  if(!url){document.getElementById('apiStatus').textContent='Enter a URL';return;}
+  API_BASE=url;
+  document.getElementById('apiStatus').textContent='Connecting...';
+  loadAllData();
+}
+
+async function manualRefresh(){
+  if(!API_BASE){useDemoMode();return;}
+  const btn=document.getElementById('refreshBtn');
+  const icon=document.getElementById('refreshIcon');
+  icon.className='spin';btn.disabled=true;
+  await loadAllData();
+  icon.className='';btn.disabled=false;
+}
+
+// ════════════════════════════════════════════
+// AUTO-REFRESH every 5 minutes
+// ════════════════════════════════════════════
+setInterval(()=>{if(API_BASE)loadAllData();},5*60*1000);
+
+// ════════════════════════════════════════════
+// INIT
+// ════════════════════════════════════════════
+window.addEventListener('resize',resize);
+resize();
+
+// Auto-connect if URL saved or fallback configured
+if(API_BASE){
+  document.getElementById('apiUrl').value=API_BASE;
+  loadAllData();
+} else {
+  setLoading(false);
+  drawMap(); // show empty map
+}
+</script>
+</body>
+</html>
